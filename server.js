@@ -86,7 +86,7 @@ function tickRoom(room) {
     p2: nextHead(state.p2),
   };
 
-  // Стены / телепорт
+  // Стены или телепорт
   for (const key of ['p1', 'p2']) {
     const head = newHeads[key];
     if (state.walls) {
@@ -111,7 +111,7 @@ function tickRoom(room) {
     }
   }
 
-  // Столкновение змеек
+  // Столкновение змеек друг с другом
   const h1 = newHeads.p1;
   const h2 = newHeads.p2;
   if (state.p1.alive && state.p2.alive && h1.x === h2.x && h1.y === h2.y) {
@@ -264,7 +264,6 @@ wss.on('connection', (ws) => {
       if (!snake || !snake.alive || !data.dir) return;
       const d = data.dir;
       if (Math.abs(d.x) + Math.abs(d.y) !== 1) return;
-      // запрет разворота на 180
       if (snake.dir.x === -d.x && snake.dir.y === -d.y) return;
       snake.nextDir = { x: d.x, y: d.y };
     } else if (data.type === 'pause') {
