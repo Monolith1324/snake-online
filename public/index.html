@@ -1,137 +1,896 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Змейка на двоих</title>
-    <style>
-        * { box-sizing: border-box; }
-        body { display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #0b1120; color: #e2e8f0; font-family: system-ui, sans-serif; padding: 12px; }
-        #container { text-align: center; max-width: 100%; }
-        #menu { margin-bottom: 16px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
-        #menu input, #menu button { padding: 10px 14px; font-size: 16px; border-radius: 8px; border: none; }
-        #menu input { background: #1e293b; color: #fff; width: 150px; text-transform: uppercase; }
-        #menu button { background: #22c55e; color: #0b1120; font-weight: 700; cursor: pointer; }
-        #menu button:hover { background: #4ade80; }
-        #gameCanvas { display: block; margin: 0 auto; background: #0b1120; border-radius: 12px; box-shadow: 0 0 0 2px #1e293b, 0 12px 30px rgba(0,0,0,.5); max-width: 100%; height: auto; }
-        #score { font-size: 18px; margin-top: 12px; }
-        #score span { font-weight: 700; color: #4ade80; }
-        #score .p2 { color: #60a5fa; }
-        #message { font-size: 17px; margin-top: 10px; color: #fbbf24; min-height: 24px; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>З М Е Й К А — от Чипсона</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 0%, #1e293b, #0b1120 70%);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    color: #eaeaea;
+    user-select: none;
+    padding: 16px;
+  }
+  .screen { display: none; flex-direction: column; align-items: center; gap: 18px; width: 100%; max-width: 460px; }
+  .screen.active { display: flex; }
+
+  .title-block { text-align: center; line-height: 1; }
+  h1 {
+    font-size: 42px;
+    letter-spacing: 10px;
+    text-transform: uppercase;
+    color: #4ade80;
+    text-shadow: 0 0 24px rgba(74,222,128,.45);
+    font-weight: 800;
+  }
+  .byline {
+    margin-top: 10px;
+    font-size: 14px;
+    letter-spacing: 3px;
+    color: #64748b;
+    text-transform: uppercase;
+  }
+  .byline b { color: #94a3b8; font-weight: 600; }
+
+  h2 { font-size: 22px; color: #e2e8f0; letter-spacing: 2px; }
+  .sub { color: #64748b; font-size: 13px; text-align: center; line-height: 1.5; }
+
+  .btn {
+    width: 100%; padding: 14px 18px;
+    background: #1e293b; color: #e2e8f0;
+    border: 1px solid #334155; border-radius: 12px;
+    font-size: 16px; font-weight: 600; cursor: pointer;
+    transition: .15s; text-align: center;
+  }
+  .btn:hover { background: #273549; border-color: #4ade80; transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn.primary { background: #4ade80; color: #0f172a; border-color: #4ade80; }
+  .btn.primary:hover { background: #22c55e; }
+  .btn.small { padding: 9px 14px; font-size: 13px; width: auto; }
+
+  .row { display: flex; gap: 10px; width: 100%; }
+  .row .btn { flex: 1; }
+
+  .field { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 13px; color: #94a3b8; }
+  input[type=text], textarea, select {
+    width: 100%; padding: 11px 13px;
+    background: #0f172a; border: 1px solid #334155;
+    border-radius: 10px; color: #e2e8f0;
+    font-size: 14px; font-family: inherit; outline: none;
+  }
+  input[type=text]:focus, textarea:focus { border-color: #4ade80; }
+  textarea { resize: vertical; min-height: 88px; font-family: monospace; font-size: 12px; }
+
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; padding: 12px 14px;
+    background: #1e293b; border: 1px solid #334155; border-radius: 12px;
+  }
+  .switch { position: relative; width: 46px; height: 26px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; inset: 0; cursor: pointer;
+    background: #334155; border-radius: 99px; transition: .2s;
+  }
+  .slider:before {
+    content: ''; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px;
+    background: #e2e8f0; border-radius: 50%; transition: .2s;
+  }
+  .switch input:checked + .slider { background: #4ade80; }
+  .switch input:checked + .slider:before { transform: translateX(20px); background: #0f172a; }
+
+  #screen-game { max-width: none; }
+  .hud { display: flex; gap: 20px; font-size: 15px; color: #94a3b8; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .hud span { font-weight: bold; }
+  .hud .p1 { color: #4ade80; }
+  .hud .p2 { color: #38bdf8; }
+  .hud .goal { color: #facc15; }
+  canvas {
+    background: #0f172a;
+    border: 3px solid #334155;
+    border-radius: 12px;
+    box-shadow: 0 0 40px rgba(74, 222, 128, 0.15);
+    max-width: 95vw;
+    height: auto;
+    touch-action: none;
+  }
+  .controls { display: flex; gap: 10px; align-items: center; color: #64748b; font-size: 12px; flex-wrap: wrap; justify-content: center; }
+  .status { font-size: 13px; color: #94a3b8; min-height: 18px; text-align: center; }
+  .status.ok { color: #4ade80; }
+  .status.err { color: #f87171; }
+  .badge {
+    font-size: 11px; padding: 3px 8px; border-radius: 99px;
+    background: #1e293b; border: 1px solid #334155; color: #94a3b8;
+  }
+
+  .stats-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    background: #0f172a;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .stats-table th, .stats-table td {
+    padding: 9px 10px;
+    text-align: center;
+    border-bottom: 1px solid #1e293b;
+  }
+  .stats-table th {
+    color: #94a3b8;
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    background: #1e293b;
+  }
+  .stats-table td { color: #e2e8f0; }
+  .stats-table tr:last-child td { border-bottom: none; }
+  .stats-table .name-col { text-align: left; color: #4ade80; font-weight: 600; }
+  .stats-empty { color: #64748b; font-size: 13px; text-align: center; padding: 20px; }
+</style>
 </head>
 <body>
-<div id="container">
-    <div id="menu">
-        <input type="text" id="roomCodeInput" placeholder="Код комнаты" maxlength="4">
-        <button onclick="joinGame()">Присоединиться</button>
-        <button onclick="createGame()">Создать игру</button>
-    </div>
-    <canvas id="gameCanvas" width="440" height="440"></canvas>
-    <div id="score">Игрок 1 (зелёный): <span id="score1">0</span> &nbsp;|&nbsp; Игрок 2 (синий): <span id="score2" class="p2">0</span></div>
-    <div id="message"></div>
+
+<!-- ===== ГЛАВНОЕ МЕНЮ ===== -->
+<div class="screen active" id="screen-menu">
+  <div class="title-block">
+    <h1>З М Е Й К А</h1>
+    <div class="byline">от <b>Чипсона</b></div>
+  </div>
+  <p class="sub">Дуэль змеек + сетевой режим · цель — 150 очков</p>
+  <button class="btn primary" data-action="single">Одиночная игра</button>
+  <button class="btn" data-action="multiplayer">Сетевая игра (дуэль)</button>
+  <button class="btn" data-action="stats">Статистика</button>
+  <button class="btn" data-action="settings">Настройки</button>
 </div>
+
+<!-- ===== СТАТИСТИКА ===== -->
+<div class="screen" id="screen-stats">
+  <h2>Статистика игроков</h2>
+  <p class="sub">Данные привязаны к нику. Смени ник в настройках — статистика начнёт считаться для нового имени.</p>
+  <div id="stats-container" style="width:100%"></div>
+  <button class="btn" data-action="back">Назад</button>
+</div>
+
+<!-- ===== НАСТРОЙКИ ===== -->
+<div class="screen" id="screen-settings">
+  <h2>Настройки</h2>
+  <div class="field">
+    <label>Имя игрока 1</label>
+    <input type="text" id="opt-name" maxlength="16" placeholder="Игрок 1">
+  </div>
+  <div class="field">
+    <label>Имя игрока 2</label>
+    <input type="text" id="opt-name2" maxlength="16" placeholder="Игрок 2">
+  </div>
+  <div class="field">
+    <label>Скорость змейки</label>
+    <select id="opt-speed">
+      <option value="160">Медленно</option>
+      <option value="120" selected>Средне</option>
+      <option value="90">Быстро</option>
+      <option value="65">Хардкор</option>
+    </select>
+  </div>
+  <div class="toggle-row">
+    <span>Стены убивают</span>
+    <label class="switch">
+      <input type="checkbox" id="opt-walls" checked>
+      <span class="slider"></span>
+    </label>
+  </div>
+  <div class="row">
+    <button class="btn" data-action="back">Назад</button>
+    <button class="btn primary" data-action="save-settings">Сохранить</button>
+  </div>
+</div>
+
+<!-- ===== СЕТЕВАЯ ИГРА ===== -->
+<div class="screen" id="screen-net">
+  <h2>Сетевая дуэль</h2>
+  <p class="sub">Один игрок создаёт комнату и передаёт код, второй вводит код и подключается.</p>
+  <div class="field">
+    <label>Код комнаты (для подключения)</label>
+    <input type="text" id="net-address" placeholder="Например, A7K2" maxlength="4" style="text-transform:uppercase; letter-spacing:4px; font-weight:700; text-align:center;">
+  </div>
+  <div class="row">
+    <button class="btn primary" data-action="net-host">Создать комнату</button>
+    <button class="btn" data-action="net-join">Подключиться</button>
+  </div>
+  <div class="status" id="net-status"></div>
+  <div class="field" id="net-manual" style="display:none">
+    <label id="net-manual-label">Код приглашения</label>
+    <input type="text" id="net-code" readonly style="text-align:center; font-size:22px; font-weight:800; letter-spacing:8px; color:#4ade80;">
+    <div class="row">
+      <button class="btn small" id="net-copy">Скопировать код</button>
+    </div>
+  </div>
+  <button class="btn" data-action="back">Назад</button>
+</div>
+
+<!-- ===== ИГРА ===== -->
+<div class="screen" id="screen-game">
+  <div class="hud">
+    <div><span class="p1" id="hud-name1">Игрок 1</span> <span class="p1" id="score">0</span></div>
+    <div id="hud-p2"><span class="p2" id="hud-name2">Игрок 2</span> <span class="p2" id="score2">0</span></div>
+    <div class="goal">цель <span id="goal">150</span></div>
+    <span class="badge" id="badge-mode">одиночная</span>
+  </div>
+  <canvas id="game" width="800" height="800"></canvas>
+  <div class="controls">
+    <span id="controls-hint">WASD / стрелки — движение · Пробел — пауза</span>
+    <button class="btn small" data-action="restart">Заново</button>
+    <button class="btn small" data-action="to-menu">В меню</button>
+  </div>
+</div>
+
 <script>
-    const canvas = document.getElementById('gameCanvas');
-    const ctx = canvas.getContext('2d');
-    const CELL = 22;
-    const COLS = 20, ROWS = 20;
-    let ws = null;
-    let myPlayerIndex = -1;
-    let currentState = null;
+/* ============================================================
+   УТИЛИТЫ
+============================================================ */
+const $ = s => document.querySelector(s);
+const screens = {
+  menu: $('#screen-menu'),
+  stats: $('#screen-stats'),
+  settings: $('#screen-settings'),
+  net: $('#screen-net'),
+  game: $('#screen-game'),
+};
+function show(name) {
+  Object.values(screens).forEach(el => el.classList.remove('active'));
+  screens[name].classList.add('active');
+}
 
-    function createGame() {
-        connect(() => ws.send(JSON.stringify({ type: 'create' })));
+if (!CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
+    if (w < 2 * r) r = w / 2;
+    if (h < 2 * r) r = h / 2;
+    this.beginPath();
+    this.moveTo(x + r, y);
+    this.arcTo(x + w, y, x + w, y + h, r);
+    this.arcTo(x + w, y + h, x, y + h, r);
+    this.arcTo(x, y + h, x, y, r);
+    this.arcTo(x, y, x + w, y, r);
+    this.closePath();
+    return this;
+  };
+}
+
+/* ============================================================
+   НАСТРОЙКИ
+============================================================ */
+const DEFAULT_SETTINGS = {
+  name: 'Игрок 1',
+  name2: 'Игрок 2',
+  speed: 120,
+  walls: true,
+};
+let settings = { ...DEFAULT_SETTINGS };
+try {
+  const saved = JSON.parse(localStorage.getItem('snakeSettings') || '{}');
+  settings = { ...DEFAULT_SETTINGS, ...saved };
+} catch (e) {}
+if (![160, 120, 90, 65].includes(settings.speed)) settings.speed = 120;
+
+function loadSettingsToForm() {
+  $('#opt-name').value = settings.name;
+  $('#opt-name2').value = settings.name2;
+  $('#opt-speed').value = String(settings.speed);
+  $('#opt-walls').checked = settings.walls;
+}
+function saveSettingsFromForm() {
+  settings.name = $('#opt-name').value.trim() || 'Игрок 1';
+  settings.name2 = $('#opt-name2').value.trim() || 'Игрок 2';
+  const sp = Number($('#opt-speed').value);
+  settings.speed = [160, 120, 90, 65].includes(sp) ? sp : 120;
+  settings.walls = $('#opt-walls').checked;
+  localStorage.setItem('snakeSettings', JSON.stringify(settings));
+}
+loadSettingsToForm();
+
+/* ============================================================
+   СТАТИСТИКА ПО НИКАМ
+============================================================ */
+const STATS_KEY = 'snakeStats';
+
+function loadStats() {
+  try { return JSON.parse(localStorage.getItem(STATS_KEY) || '{}'); }
+  catch (e) { return {}; }
+}
+function saveStats(stats) {
+  localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+}
+function updatePlayerStats(name, outcome, score) {
+  const stats = loadStats();
+  if (!stats[name]) stats[name] = { wins: 0, losses: 0, draws: 0, games: 0, bestScore: 0 };
+  const s = stats[name];
+  s.games++;
+  if (outcome === 'win') s.wins++;
+  else if (outcome === 'loss') s.losses++;
+  else if (outcome === 'draw') s.draws++;
+  if (typeof score === 'number' && score > s.bestScore) s.bestScore = score;
+  saveStats(stats);
+}
+
+function renderStats() {
+  const container = $('#stats-container');
+  const stats = loadStats();
+  const names = Object.keys(stats);
+  if (!names.length) {
+    container.innerHTML = '<div class="stats-empty">Пока нет данных. Сыграйте партию!</div>';
+    return;
+  }
+  names.sort((a, b) => {
+    const sa = stats[a] || {}, sb = stats[b] || {};
+    if ((sb.wins || 0) !== (sa.wins || 0)) return (sb.wins || 0) - (sa.wins || 0);
+    return (sb.games || 0) - (sa.games || 0);
+  });
+  let html = '<table class="stats-table"><thead><tr>' +
+    '<th class="name-col">Ник</th>' +
+    '<th>Победы</th><th>Пораж.</th><th>Ничьи</th>' +
+    '<th>Игры</th><th>Лучший счёт</th>' +
+    '</tr></thead><tbody>';
+  for (const name of names) {
+    const s = stats[name] || {};
+    html += `<tr>
+      <td class="name-col">${escapeHtml(name)}</td>
+      <td>${s.wins || 0}</td>
+      <td>${s.losses || 0}</td>
+      <td>${s.draws || 0}</td>
+      <td>${s.games || 0}</td>
+      <td>${s.bestScore || 0}</td>
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+/* ============================================================
+   ИГРОВОЕ ПОЛЕ 800x800 = 40x40 клеток
+============================================================ */
+const canvas = $('#game');
+const ctx = canvas.getContext('2d');
+const CELL = 20;
+const COLS = canvas.width / CELL;
+const ROWS = canvas.height / CELL;
+const WIN_SCORE = 150;
+
+let state = null;
+let timer = null;
+let ws = null;
+let playerIndex = -1;
+let netNames = [settings.name, settings.name2];
+
+/* ============================================================
+   СОЗДАНИЕ ИГРЫ
+============================================================ */
+function makeSnake(x, y, dx) {
+  return {
+    body: [{x, y}, {x: x - dx, y}, {x: x - 2 * dx, y}],
+    dir: {x: dx, y: 0},
+    nextDir: {x: dx, y: 0},
+    score: 0,
+    alive: true,
+  };
+}
+
+function spawnFood(s) {
+  const occupied = new Set();
+  s.p1.body.forEach(seg => occupied.add(seg.x + ',' + seg.y));
+  s.p2.body.forEach(seg => occupied.add(seg.x + ',' + seg.y));
+  const free = [];
+  for (let x = 0; x < COLS; x++) {
+    for (let y = 0; y < ROWS; y++) {
+      if (!occupied.has(x + ',' + y)) free.push({x, y});
     }
+  }
+  s.food = free.length ? free[Math.floor(Math.random() * free.length)] : null;
+}
 
-    function joinGame() {
-        const roomId = document.getElementById('roomCodeInput').value.trim().toUpperCase();
-        if (!roomId) return alert('Введите код комнаты');
-        connect(() => ws.send(JSON.stringify({ type: 'join', roomId })));
+function initLocalGame() {
+  clearInterval(timer);
+  state = {
+    mode: 'single',
+    walls: settings.walls,
+    speed: settings.speed,
+    p1: makeSnake(10, 20, 1),
+    p2: makeSnake(30, 20, -1),
+    food: null,
+    gameOver: false,
+    paused: false,
+    winner: null,
+    winReason: null,
+    tickCount: 0,
+    statsRecorded: false,
+  };
+  spawnFood(state);
+  updateHud();
+  timer = setInterval(localTick, state.speed);
+  draw();
+}
+
+function localTick() {
+  if (!state || state.gameOver || state.paused) return;
+  state.tickCount++;
+
+  const head = {
+    x: state.p1.body[0].x + state.p1.nextDir.x,
+    y: state.p1.body[0].y + state.p1.nextDir.y,
+  };
+
+  if (state.walls) {
+    if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS) {
+      state.p1.alive = false;
     }
+  } else {
+    head.x = (head.x + COLS) % COLS;
+    head.y = (head.y + ROWS) % ROWS;
+  }
 
-    function connect(onOpen) {
-        if (ws) ws.close();
-        ws = new WebSocket(`wss://${window.location.host}`);
-        ws.onopen = onOpen;
-        ws.onmessage = (event) => {
-            const data = JSON.parse(event.data);
-            if (data.type === 'created') {
-                myPlayerIndex = 0;
-                document.getElementById('message').innerText = `Комната создана! Код: ${data.roomId}. Ждём второго игрока...`;
-            } else if (data.type === 'joined') {
-                myPlayerIndex = 1;
-                document.getElementById('message').innerText = 'Вы присоединились! Игра началась — управляйте стрелками или WASD.';
-            } else if (data.type === 'state') {
-                currentState = data;
-                draw();
-            } else if (data.type === 'error') {
-                alert(data.message);
-            }
-        };
-        ws.onclose = () => {
-            if (!currentState) document.getElementById('message').innerText = 'Соединение закрыто. Нажмите «Создать» или «Присоединиться» ещё раз.';
-        };
+  if (state.p1.alive) {
+    const willEat = state.food && head.x === state.food.x && head.y === state.food.y;
+    const bodyCheck = willEat ? state.p1.body : state.p1.body.slice(0, -1);
+    if (bodyCheck.some(s => s.x === head.x && s.y === head.y)) {
+      state.p1.alive = false;
     }
+  }
 
-    function draw() {
-        ctx.fillStyle = '#0b1120';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        if (!currentState) return;
-
-        ctx.strokeStyle = 'rgba(148,163,184,0.1)';
-        ctx.lineWidth = 1;
-        for (let i = 1; i < COLS; i++) { ctx.beginPath(); ctx.moveTo(i * CELL, 0); ctx.lineTo(i * CELL, canvas.height); ctx.stroke(); }
-        for (let j = 1; j < ROWS; j++) { ctx.beginPath(); ctx.moveTo(0, j * CELL); ctx.lineTo(canvas.width, j * CELL); ctx.stroke(); }
-
-        if (currentState.food) {
-            ctx.save();
-            ctx.shadowColor = '#ef4444';
-            ctx.shadowBlur = 14;
-            ctx.fillStyle = '#ef4444';
-            ctx.beginPath();
-            ctx.arc(currentState.food.x * CELL + CELL / 2, currentState.food.y * CELL + CELL / 2, CELL / 2.5, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-        }
-
-        const drawSnake = (snake, headColor, bodyColor) => {
-            snake.forEach((seg, i) => {
-                ctx.fillStyle = i === 0 ? headColor : bodyColor;
-                ctx.beginPath();
-                ctx.roundRect(seg.x * CELL + 1, seg.y * CELL + 1, CELL - 2, CELL - 2, 5);
-                ctx.fill();
-            });
-        };
-
-        drawSnake(currentState.snake1, '#4ade80', '#22c55e');
-        drawSnake(currentState.snake2, '#93c5fd', '#3b82f6');
-
-        document.getElementById('score1').innerText = currentState.score1;
-        document.getElementById('score2').innerText = currentState.score2;
-
-        if (currentState.gameOver) {
-            let msg = 'Игра окончена! ';
-            if (currentState.winner === 'draw') msg += 'Ничья!';
-            else if (currentState.winner === 1) msg += 'Победил Игрок 1 (зелёный)!';
-            else if (currentState.winner === 2) msg += 'Победил Игрок 2 (синий)!';
-            document.getElementById('message').innerText = msg + ' Обновите страницу для новой партии.';
-        }
+  if (state.p1.alive) {
+    state.p1.dir = state.p1.nextDir;
+    state.p1.body.unshift(head);
+    const ate = state.food && head.x === state.food.x && head.y === state.food.y;
+    if (ate) {
+      state.p1.score++;
+      spawnFood(state);
+    } else {
+      state.p1.body.pop();
     }
+  }
 
-    document.addEventListener('keydown', (e) => {
-        if (!currentState || currentState.gameOver || !ws) return;
-        const dirs = {
-            'ArrowUp': {x: 0, y: -1}, 'ArrowDown': {x: 0, y: 1}, 'ArrowLeft': {x: -1, y: 0}, 'ArrowRight': {x: 1, y: 0},
-            'w': {x: 0, y: -1}, 's': {x: 0, y: 1}, 'a': {x: -1, y: 0}, 'd': {x: 1, y: 0},
-            'ц': {x: 0, y: -1}, 'ы': {x: 0, y: 1}, 'ф': {x: -1, y: 0}, 'в': {x: 1, y: 0}
-        };
-        const dir = dirs[e.key] || dirs[e.key.toLowerCase()];
-        if (dir) {
-            e.preventDefault();
-            ws.send(JSON.stringify({ type: 'input', dir }));
-        }
-    });
+  updateHud();
+  draw();
+
+  if (state.p1.score >= WIN_SCORE) {
+    state.winner = 'p1';
+    state.winReason = 'score';
+    endLocalGame();
+  } else if (!state.p1.alive) {
+    endLocalGame();
+  }
+}
+
+function endLocalGame() {
+  state.gameOver = true;
+  clearInterval(timer);
+  if (!state.statsRecorded) {
+    state.statsRecorded = true;
+    updatePlayerStats(settings.name, state.winner === 'p1' ? 'win' : 'solo', state.p1.score);
+  }
+  draw();
+}
+
+/* ============================================================
+   СЕТЕВОЙ РЕЖИМ (WebSocket)
+============================================================ */
+function connectWS(onOpen) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    onOpen();
+    return;
+  }
+  const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+  const url = proto + location.host;
+  setNetStatus('Подключение к серверу...');
+  ws = new WebSocket(url);
+
+  ws.onopen = () => {
+    setNetStatus('Соединение с сервером установлено', 'ok');
+    onOpen();
+  };
+
+  ws.onmessage = (ev) => {
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch { return; }
+    handleServerMessage(msg);
+  };
+
+  ws.onclose = () => {
+    setNetStatus('Соединение закрыто', 'err');
+  };
+
+  ws.onerror = () => {
+    setNetStatus('Ошибка подключения к серверу', 'err');
+  };
+}
+
+function handleServerMessage(msg) {
+  if (msg.type === 'created') {
+    $('#net-manual').style.display = 'flex';
+    $('#net-code').value = msg.roomId;
+    $('#net-manual-label').textContent = 'Код комнаты — передайте другу';
+    setNetStatus('Комната создана. Ждём второго игрока...', 'ok');
+  } else if (msg.type === 'joined') {
+    playerIndex = 1;
+    setNetStatus('Вы подключились! Игра начинается...', 'ok');
+  } else if (msg.type === 'error') {
+    setNetStatus(msg.message, 'err');
+  } else if (msg.type === 'opponentJoined') {
+    setNetStatus('Соперник подключился!', 'ok');
+  } else if (msg.type === 'opponentLeft') {
+    setNetStatus('Соперник вышел из игры', 'err');
+    if (state) {
+      state.gameOver = true;
+      draw();
+    }
+  } else if (msg.type === 'state') {
+    if (!state || state.mode !== 'multi') {
+      show('game');
+      state = {
+        mode: 'multi',
+        walls: msg.walls,
+        speed: msg.speed,
+        p1: msg.p1,
+        p2: msg.p2,
+        food: msg.food,
+        gameOver: msg.gameOver,
+        paused: msg.paused,
+        winner: msg.winner,
+        winReason: msg.winReason,
+        tickCount: msg.tickCount,
+        statsRecorded: false,
+      };
+      netNames = msg.names || netNames;
+    } else {
+      const wasOver = state.gameOver;
+      state.p1 = msg.p1;
+      state.p2 = msg.p2;
+      state.food = msg.food;
+      state.gameOver = msg.gameOver;
+      state.paused = msg.paused;
+      state.winner = msg.winner;
+      state.winReason = msg.winReason;
+      state.tickCount = msg.tickCount;
+      netNames = msg.names || netNames;
+      if (state.gameOver && !wasOver && !state.statsRecorded) {
+        state.statsRecorded = true;
+        recordMultiStats();
+      }
+    }
+    updateHud();
+    draw();
+  }
+}
+
+function recordMultiStats() {
+  const name1 = netNames[0] || settings.name;
+  const name2 = netNames[1] || settings.name2;
+  if (state.winner === 'p1') {
+    updatePlayerStats(name1, 'win', state.p1.score);
+    updatePlayerStats(name2, 'loss', state.p2.score);
+  } else if (state.winner === 'p2') {
+    updatePlayerStats(name1, 'loss', state.p1.score);
+    updatePlayerStats(name2, 'win', state.p2.score);
+  } else {
+    updatePlayerStats(name1, 'draw', state.p1.score);
+    updatePlayerStats(name2, 'draw', state.p2.score);
+  }
+}
+
+function hostRoom() {
+  playerIndex = 0;
+  $('#net-manual').style.display = 'none';
+  $('#net-code').value = '';
+  connectWS(() => {
+    ws.send(JSON.stringify({
+      type: 'create',
+      name: settings.name,
+      speed: settings.speed,
+      walls: settings.walls,
+    }));
+  });
+}
+
+function joinRoom() {
+  const code = $('#net-address').value.trim().toUpperCase();
+  if (code.length !== 4) {
+    setNetStatus('Введите 4-буквенный код комнаты', 'err');
+    return;
+  }
+  playerIndex = 1;
+  $('#net-manual').style.display = 'none';
+  connectWS(() => {
+    ws.send(JSON.stringify({
+      type: 'join',
+      roomId: code,
+      name: settings.name,
+    }));
+  });
+}
+
+function setNetStatus(text, cls = '') {
+  const el = $('#net-status');
+  el.textContent = text;
+  el.className = 'status ' + cls;
+}
+
+/* ============================================================
+   HUD И ОТРИСОВКА
+============================================================ */
+function updateHud() {
+  if (!state) return;
+  const name1 = state.mode === 'multi' ? (netNames[0] || settings.name) : settings.name;
+  const name2 = state.mode === 'multi' ? (netNames[1] || settings.name2) : settings.name2;
+  $('#hud-name1').textContent = name1;
+  $('#hud-name2').textContent = name2;
+  $('#score').textContent = state.p1 ? state.p1.score : 0;
+  $('#score2').textContent = state.p2 ? state.p2.score : 0;
+  $('#goal').textContent = WIN_SCORE;
+  $('#badge-mode').textContent = state.mode === 'multi' ? 'сетевая дуэль' : 'одиночная';
+  $('#hud-p2').style.display = state.mode === 'multi' ? '' : 'none';
+  $('#controls-hint').textContent = state.mode === 'multi'
+    ? 'WASD / стрелки / свайп — движение · Пробел — пауза'
+    : 'WASD / стрелки / свайп — движение · Пробел — пауза';
+}
+
+function draw() {
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= COLS; x++) {
+    ctx.beginPath(); ctx.moveTo(x * CELL, 0); ctx.lineTo(x * CELL, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y <= ROWS; y++) {
+    ctx.beginPath(); ctx.moveTo(0, y * CELL); ctx.lineTo(canvas.width, y * CELL); ctx.stroke();
+  }
+
+  if (state && state.food) {
+    const fx = state.food.x * CELL + CELL / 2;
+    const fy = state.food.y * CELL + CELL / 2;
+    ctx.fillStyle = '#f87171';
+    ctx.beginPath(); ctx.arc(fx, fy, CELL / 2 - 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.beginPath(); ctx.arc(fx - 3, fy - 3, 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  if (state) {
+    const name1 = state.mode === 'multi' ? (netNames[0] || settings.name) : settings.name;
+    const name2 = state.mode === 'multi' ? (netNames[1] || settings.name2) : settings.name2;
+    drawSnake(state.p1, name1, '#22c55e', '#4ade80', '#86efac');
+    if (state.mode === 'multi') {
+      drawSnake(state.p2, name2, '#0ea5e9', '#38bdf8', '#7dd3fc');
+    }
+  }
+
+  if (state && (state.gameOver || state.paused)) {
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.textAlign = 'center';
+
+    if (state.gameOver) {
+      let title = 'Игра окончена';
+      let color = '#f87171';
+      if (state.mode === 'multi') {
+        const n1 = netNames[0] || settings.name;
+        const n2 = netNames[1] || settings.name2;
+        if (state.winner === 'p1') { title = n1 + ' победил!'; color = '#4ade80'; }
+        else if (state.winner === 'p2') { title = n2 + ' победил!'; color = '#38bdf8'; }
+        else { title = 'Ничья'; color = '#94a3b8'; }
+      } else {
+        if (state.winner === 'p1') { title = 'Победа! 150 очков!'; color = '#4ade80'; }
+      }
+      ctx.fillStyle = color;
+      ctx.font = 'bold 40px Segoe UI, Arial';
+      ctx.fillText(title, canvas.width / 2, canvas.height / 2 - 20);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '20px Segoe UI, Arial';
+      ctx.fillText(`Счёт ${state.p1.score} : ${state.p2.score}`, canvas.width / 2, canvas.height / 2 + 20);
+      let reason = '';
+      if (state.winReason === 'score') reason = `цель ${WIN_SCORE} очков достигнута`;
+      else if (state.winReason === 'death') reason = 'соперник погиб';
+      if (reason) {
+        ctx.font = '15px Segoe UI, Arial';
+        ctx.fillStyle = '#64748b';
+        ctx.fillText(reason, canvas.width / 2, canvas.height / 2 + 48);
+      }
+      ctx.font = '16px Segoe UI, Arial';
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText('Нажми «Заново» или Пробел', canvas.width / 2, canvas.height / 2 + 80);
+    } else if (state.paused) {
+      ctx.fillStyle = '#4ade80';
+      ctx.font = 'bold 40px Segoe UI, Arial';
+      ctx.fillText('Пауза', canvas.width / 2, canvas.height / 2 + 10);
+    }
+  }
+}
+
+function makeLetterSequence(nick) {
+  const clean = (nick || '').trim() || 'Игрок';
+  return clean + ' ';
+}
+
+function drawSnake(snake, nick, headColor, glowColor, bodyColor) {
+  if (!snake) return;
+  const len = snake.body.length;
+  const seq = makeLetterSequence(nick);
+
+  snake.body.forEach((s, i) => {
+    const x = s.x * CELL, y = s.y * CELL;
+    if (i === 0) {
+      ctx.fillStyle = snake.alive ? headColor : '#475569';
+      ctx.shadowColor = glowColor;
+      ctx.shadowBlur = snake.alive ? 12 : 0;
+    } else {
+      const t = i / len;
+      ctx.fillStyle = snake.alive ? bodyColor : '#334155';
+      ctx.globalAlpha = 1 - t * 0.4;
+      ctx.shadowBlur = 0;
+    }
+    ctx.beginPath();
+    ctx.roundRect(x + 1, y + 1, CELL - 2, CELL - 2, 5);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  });
+  ctx.shadowBlur = 0;
+
+  if (snake.body.length && snake.alive) {
+    const h = snake.body[0];
+    const cx = h.x * CELL + CELL / 2;
+    const cy = h.y * CELL + CELL / 2;
+    ctx.fillStyle = '#0f172a';
+    const offX = snake.dir.x * 4, offY = snake.dir.y * 4;
+    const perpX = -snake.dir.y * 4, perpY = snake.dir.x * 4;
+    ctx.beginPath();
+    ctx.arc(cx + offX + perpX, cy + offY + perpY, 2, 0, Math.PI * 2);
+    ctx.arc(cx + offX - perpX, cy + offY - perpY, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 12px Segoe UI, Arial';
+  snake.body.forEach((s, i) => {
+    const ch = seq[i % seq.length];
+    if (ch === ' ') return;
+    const cx = s.x * CELL + CELL / 2;
+    const cy = s.y * CELL + CELL / 2;
+    ctx.fillStyle = snake.alive ? '#0f172a' : '#1e293b';
+    ctx.fillText(ch, cx, cy + 1);
+  });
+  ctx.textBaseline = 'alphabetic';
+}
+
+/* ============================================================
+   УПРАВЛЕНИЕ
+============================================================ */
+function setDir(x, y) {
+  if (!state || state.gameOver || state.paused) return;
+  if (state.mode === 'multi') {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ type: 'input', dir: {x, y} }));
+  } else {
+    if (!state.p1 || !state.p1.alive) return;
+    if (state.p1.dir.x === -x && state.p1.dir.y === -y) return;
+    state.p1.nextDir = {x, y};
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (!$('#screen-game').classList.contains('active')) return;
+  const k = e.key.toLowerCase();
+  if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
+
+  if (k === 'w' || k === 'arrowup') setDir(0, -1);
+  else if (k === 's' || k === 'arrowdown') setDir(0, 1);
+  else if (k === 'a' || k === 'arrowleft') setDir(-1, 0);
+  else if (k === 'd' || k === 'arrowright') setDir(1, 0);
+  else if (k === ' ') {
+    if (!state) return;
+    if (state.gameOver) restartCurrent();
+    else if (state.mode === 'multi') {
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'pause' }));
+    } else {
+      state.paused = !state.paused;
+      draw();
+    }
+  }
+});
+
+// Свайпы для телефона
+let touchStart = null;
+canvas.addEventListener('touchstart', e => {
+  const t = e.changedTouches[0];
+  touchStart = { x: t.clientX, y: t.clientY };
+  e.preventDefault();
+}, { passive: false });
+
+canvas.addEventListener('touchend', e => {
+  if (!touchStart) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - touchStart.x;
+  const dy = t.clientY - touchStart.y;
+  touchStart = null;
+  if (Math.hypot(dx, dy) < 20) return;
+  if (Math.abs(dx) > Math.abs(dy)) setDir(Math.sign(dx), 0);
+  else setDir(0, Math.sign(dy));
+  e.preventDefault();
+}, { passive: false });
+
+/* ============================================================
+   НАВИГАЦИЯ И КНОПКИ
+============================================================ */
+let lastMode = 'single';
+
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  const action = btn.dataset.action;
+
+  if (action === 'single') {
+    lastMode = 'single';
+    show('game');
+    initLocalGame();
+  } else if (action === 'multiplayer') {
+    lastMode = 'multi';
+    show('net');
+    setNetStatus('');
+    $('#net-manual').style.display = 'none';
+    $('#net-code').value = '';
+    $('#net-address').value = '';
+  } else if (action === 'stats') {
+    renderStats();
+    show('stats');
+  } else if (action === 'settings') {
+    loadSettingsToForm();
+    show('settings');
+  } else if (action === 'back') {
+    show('menu');
+  } else if (action === 'save-settings') {
+    saveSettingsFromForm();
+    show('menu');
+  } else if (action === 'restart') {
+    restartCurrent();
+  } else if (action === 'to-menu') {
+    clearInterval(timer);
+    if (ws) { try { ws.close(); } catch(e){} ws = null; }
+    show('menu');
+  } else if (action === 'net-host') {
+    hostRoom();
+  } else if (action === 'net-join') {
+    joinRoom();
+  }
+});
+
+$('#net-copy').addEventListener('click', () => {
+  const input = $('#net-code');
+  input.select();
+  document.execCommand('copy');
+  setNetStatus('Код скопирован в буфер обмена', 'ok');
+});
+
+function restartCurrent() {
+  if (lastMode === 'single') {
+    initLocalGame();
+  } else if (lastMode === 'multi' && ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'restart' }));
+  }
+}
+
+show('menu');
 </script>
 </body>
 </html>
