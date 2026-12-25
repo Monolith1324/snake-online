@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Змейка на двоих</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #0b1120; color: #e2e8f0; font-family: system-ui, sans-serif; padding: 12px; }
+        #container { text-align: center; max-width: 100%; }
+        #menu { margin-bottom: 16px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+        #menu input, #menu button { padding: 10px 14px; font-size: 16px; border-radius: 8px; border: none; }
+        #menu input { background: #1e293b; color: #fff; width: 150px; text-transform: uppercase; }
+        #menu button { background: #22c55e; color: #0b1120; font-weight: 700; cursor: pointer; }
+        #menu button:hover { background: #4ade80; }
+        #gameCanvas { display: block; margin: 0 auto; background: #0b1120; border-radius: 12px; box-shadow: 0 0 0 2px #1e293b, 0 12px 30px rgba(0,0,0,.5); max-width: 100%; height: auto; }
+        #score { font-size: 18px; margin-top: 12px; }
+        #score span { font-weight: 700; color: #4ade80; }
+        #score .p2 { color: #60a5fa; }
+        #message { font-size: 17px; margin-top: 10px; color: #fbbf24; min-height: 24px; }
+    </style>
+</head>
+<body>
+<div id="container">
+    <div id="menu">
+        <input type="text" id="roomCodeInput" placeholder="Код комнаты" maxlength="4">
+        <button onclick="joinGame()">Присоединиться</button>
+        <button onclick="createGame()">Создать игру</button>
+    </div>
+    <canvas id="gameCanvas" width="440" height="440"></canvas>
+    <div id="score">Игрок 1 (зелёный): <span id="score1">0</span> &nbsp;|&nbsp; Игрок 2 (синий): <span id="score2" class="p2">0</span></div>
+    <div id="message"></div>
+</div>
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const CELL = 22;
+    const COLS = 20, ROWS = 20;
+    let ws = null;
+    let myPlayerIndex = -1;
+    let currentState = null;
+
+    function createGame() {
+        connect(() => ws.send(JSON.stringify({ type: 'create' })));
+    }
+
+    function joinGame() {
+        const roomId = document.getElementById('roomCodeInput').value.trim().toUpperCase();
+        if (!roomId) return alert('Введите код комнаты');
+        connect(() => ws.send(JSON.stringify({ type: 'join', roomId })));
+    }
+
+    function connect(onOpen) {
+        if (ws) ws.close();
+        ws = new WebSocket(`wss://${window.location.host}`);
+        ws.onopen = onOpen;
+        ws.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            if (data.type === 'created') {
+                myPlayerIndex = 0;
+                document.getElementById('message').innerText = `Комната создана! Код: ${data.roomId}. Ждём второго игрока...`;
+            } else if (data.type === 'joined') {
+                myPlayerIndex = 1;
+                document.getElementById('message').innerText = 'Вы присоединились! Игра началась — управляйте стрелками или WASD.';
+            } else if (data.type === 'state') {
+                currentState = data;
+                draw();
+            } else if (data.type === 'error') {
+                alert(data.message);
+            }
+        };
+        ws.onclose = () => {
+            if (!currentState) document.getElementById('message').innerText = 'Соединение закрыто. Нажмите «Создать» или «Присоединиться» ещё раз.';
+        };
+    }
+
+    function draw() {
+        ctx.fillStyle = '#0b1120';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (!currentState) return;
+
+        ctx.strokeStyle = 'rgba(148,163,184,0.1)';
+        ctx.lineWidth = 1;
+        for (let i = 1; i < COLS; i++) { ctx.beginPath(); ctx.moveTo(i * CELL, 0); ctx.lineTo(i * CELL, canvas.height); ctx.stroke(); }
+        for (let j = 1; j < ROWS; j++) { ctx.beginPath(); ctx.moveTo(0, j * CELL); ctx.lineTo(canvas.width, j * CELL); ctx.stroke(); }
+
+        if (currentState.food) {
+            ctx.save();
+            ctx.shadowColor = '#ef4444';
+            ctx.shadowBlur = 14;
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(currentState.food.x * CELL + CELL / 2, currentState.food.y * CELL + CELL / 2, CELL / 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        const drawSnake = (snake, headColor, bodyColor) => {
+            snake.forEach((seg, i) => {
+                ctx.fillStyle = i === 0 ? headColor : bodyColor;
+                ctx.beginPath();
+                ctx.roundRect(seg.x * CELL + 1, seg.y * CELL + 1, CELL - 2, CELL - 2, 5);
+                ctx.fill();
+            });
+        };
+
+        drawSnake(currentState.snake1, '#4ade80', '#22c55e');
+        drawSnake(currentState.snake2, '#93c5fd', '#3b82f6');
+
+        document.getElementById('score1').innerText = currentState.score1;
+        document.getElementById('score2').innerText = currentState.score2;
+
+        if (currentState.gameOver) {
+            let msg = 'Игра окончена! ';
+            if (currentState.winner === 'draw') msg += 'Ничья!';
+            else if (currentState.winner === 1) msg += 'Победил Игрок 1 (зелёный)!';
+            else if (currentState.winner === 2) msg += 'Победил Игрок 2 (синий)!';
+            document.getElementById('message').innerText = msg + ' Обновите страницу для новой партии.';
+        }
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (!currentState || currentState.gameOver || !ws) return;
+        const dirs = {
+            'ArrowUp': {x: 0, y: -1}, 'ArrowDown': {x: 0, y: 1}, 'ArrowLeft': {x: -1, y: 0}, 'ArrowRight': {x: 1, y: 0},
+            'w': {x: 0, y: -1}, 's': {x: 0, y: 1}, 'a': {x: -1, y: 0}, 'd': {x: 1, y: 0},
+            'ц': {x: 0, y: -1}, 'ы': {x: 0, y: 1}, 'ф': {x: -1, y: 0}, 'в': {x: 1, y: 0}
+        };
+        const dir = dirs[e.key] || dirs[e.key.toLowerCase()];
+        if (dir) {
+            e.preventDefault();
+            ws.send(JSON.stringify({ type: 'input', dir }));
+        }
+    });
+</script>
+</body>
+</html>
