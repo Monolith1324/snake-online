@@ -9,162 +9,292 @@ app.use(express.static(path.join(__dirname, 'public')));
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server });
 
-const COLS = 20, ROWS = 20;
-const TICK_RATE = 120;
+const CELL = 20;
+const COLS = 40;
+const ROWS = 40;
+const WIN_SCORE = 150;
+
 const rooms = new Map();
 
-function createGameState() {
+function makeSnake(x, y, dx) {
   return {
-    snake1: [{x: 5, y: 10}, {x: 4, y: 10}, {x: 3, y: 10}],
-    snake2: [{x: 14, y: 10}, {x: 15, y: 10}, {x: 16, y: 10}],
-    dir1: {x: 1, y: 0},
-    dir2: {x: -1, y: 0},
-    food: null,
-    score1: 0,
-    score2: 0,
-    gameOver: false,
-    winner: null,
-    tickInterval: null,
+    body: [{ x, y }, { x: x - dx, y }, { x: x - 2 * dx, y }],
+    dir: { x: dx, y: 0 },
+    nextDir: { x: dx, y: 0 },
+    score: 0,
+    alive: true,
   };
 }
 
-function spawnFood(snake1, snake2) {
+function spawnFood(state) {
+  const occupied = new Set();
+  state.p1.body.forEach(s => occupied.add(s.x + ',' + s.y));
+  state.p2.body.forEach(s => occupied.add(s.x + ',' + s.y));
   const free = [];
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      if (!snake1.some(s => s.x === x && s.y === y) && !snake2.some(s => s.x === x && s.y === y)) {
-        free.push({x, y});
-      }
+  for (let x = 0; x < COLS; x++) {
+    for (let y = 0; y < ROWS; y++) {
+      if (!occupied.has(x + ',' + y)) free.push({ x, y });
     }
   }
-  return free.length ? free[Math.floor(Math.random() * free.length)] : null;
+  state.food = free.length ? free[Math.floor(Math.random() * free.length)] : null;
 }
 
-function gameTick(roomId) {
-  const room = rooms.get(roomId);
-  if (!room || room.gameState.gameOver || room.players.length < 2) return;
+function createRoomState(settings) {
+  const state = {
+    walls: settings.walls !== false,
+    speed: [160, 120, 90, 65].includes(Number(settings.speed)) ? Number(settings.speed) : 120,
+    p1: makeSnake(10, 20, 1),
+    p2: makeSnake(30, 20, -1),
+    food: null,
+    gameOver: false,
+    paused: false,
+    winner: null,
+    winReason: null,
+    tickCount: 0,
+  };
+  spawnFood(state);
+  return state;
+}
 
-  const state = room.gameState;
+function generateRoomId() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let id = '';
+  do {
+    id = '';
+    for (let i = 0; i < 4; i++) {
+      id += chars[Math.floor(Math.random() * chars.length)];
+    }
+  } while (rooms.has(id));
+  return id;
+}
 
-  const head1 = { x: state.snake1[0].x + state.dir1.x, y: state.snake1[0].y + state.dir1.y };
-  const head2 = { x: state.snake2[0].x + state.dir2.x, y: state.snake2[0].y + state.dir2.y };
+function nextHead(snake) {
+  return {
+    x: snake.body[0].x + snake.nextDir.x,
+    y: snake.body[0].y + snake.nextDir.y,
+  };
+}
 
-  const wall1 = head1.x < 0 || head1.y < 0 || head1.x >= COLS || head1.y >= ROWS;
-  const wall2 = head2.x < 0 || head2.y < 0 || head2.x >= COLS || head2.y >= ROWS;
+function tickRoom(room) {
+  const state = room.state;
+  if (state.gameOver || state.paused) return;
 
-  const eat1 = state.food && head1.x === state.food.x && head1.y === state.food.y;
-  const eat2 = state.food && head2.x === state.food.x && head2.y === state.food.y;
+  state.tickCount++;
 
-  const body1 = eat1 ? state.snake1 : state.snake1.slice(0, -1);
-  const body2 = eat2 ? state.snake2 : state.snake2.slice(0, -1);
+  const newHeads = {
+    p1: nextHead(state.p1),
+    p2: nextHead(state.p2),
+  };
 
-  const self1 = body1.some(s => s.x === head1.x && s.y === head1.y);
-  const self2 = body2.some(s => s.x === head2.x && s.y === head2.y);
+  // Стены / телепорт
+  for (const key of ['p1', 'p2']) {
+    const head = newHeads[key];
+    if (state.walls) {
+      if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS) {
+        state[key].alive = false;
+      }
+    } else {
+      head.x = (head.x + COLS) % COLS;
+      head.y = (head.y + ROWS) % ROWS;
+    }
+  }
 
-  const headToHead = head1.x === head2.x && head1.y === head2.y;
-  const hit1 = body2.some(s => s.x === head1.x && s.y === head1.y) || headToHead;
-  const hit2 = body1.some(s => s.x === head2.x && s.y === head2.y) || headToHead;
+  // Столкновение с собой
+  for (const key of ['p1', 'p2']) {
+    const head = newHeads[key];
+    const snake = state[key];
+    if (!snake.alive) continue;
+    const willEat = state.food && head.x === state.food.x && head.y === state.food.y;
+    const bodyCheck = willEat ? snake.body : snake.body.slice(0, -1);
+    if (bodyCheck.some(s => s.x === head.x && s.y === head.y)) {
+      snake.alive = false;
+    }
+  }
 
-  const dead1 = wall1 || self1 || hit1;
-  const dead2 = wall2 || self2 || hit2;
+  // Столкновение змеек
+  const h1 = newHeads.p1;
+  const h2 = newHeads.p2;
+  if (state.p1.alive && state.p2.alive && h1.x === h2.x && h1.y === h2.y) {
+    state.p1.alive = false;
+    state.p2.alive = false;
+  } else {
+    if (state.p1.alive && state.p2.alive && state.p2.body.some(s => s.x === h1.x && s.y === h1.y)) {
+      state.p1.alive = false;
+    }
+    if (state.p2.alive && state.p1.alive && state.p1.body.some(s => s.x === h2.x && s.y === h2.y)) {
+      state.p2.alive = false;
+    }
+  }
 
-  if (dead1 || dead2) {
+  // Движение и поедание еды
+  const eatenBy = { p1: false, p2: false };
+  for (const key of ['p1', 'p2']) {
+    const snake = state[key];
+    const head = newHeads[key];
+    if (!snake.alive) continue;
+
+    snake.dir = snake.nextDir;
+    snake.body.unshift(head);
+
+    const ate = state.food && head.x === state.food.x && head.y === state.food.y;
+    if (ate) {
+      snake.score++;
+      eatenBy[key] = true;
+    } else {
+      snake.body.pop();
+    }
+  }
+
+  if (eatenBy.p1 || eatenBy.p2) {
+    spawnFood(state);
+  }
+
+  // Проверка конца игры
+  if (state.p1.score >= WIN_SCORE && state.p2.score >= WIN_SCORE) {
+    state.winner = 'draw';
+    state.winReason = 'score';
     state.gameOver = true;
-    if (dead1 && dead2) state.winner = 'draw';
-    else if (dead1) state.winner = 2;
-    else state.winner = 1;
-    broadcastState(roomId);
-    return;
+  } else if (state.p1.score >= WIN_SCORE) {
+    state.winner = 'p1';
+    state.winReason = 'score';
+    state.gameOver = true;
+  } else if (state.p2.score >= WIN_SCORE) {
+    state.winner = 'p2';
+    state.winReason = 'score';
+    state.gameOver = true;
+  } else if (!state.p1.alive || !state.p2.alive) {
+    if (!state.p1.alive && !state.p2.alive) {
+      state.winner = 'draw';
+      state.winReason = 'death';
+    } else if (!state.p1.alive) {
+      state.winner = 'p2';
+      state.winReason = 'death';
+    } else {
+      state.winner = 'p1';
+      state.winReason = 'death';
+    }
+    state.gameOver = true;
   }
 
-  if (eat1) {
-    state.score1++;
-    state.snake1.unshift(head1);
-    state.food = spawnFood(state.snake1, state.snake2);
-  } else {
-    state.snake1.unshift(head1);
-    state.snake1.pop();
-  }
-
-  if (eat2) {
-    state.score2++;
-    state.snake2.unshift(head2);
-    state.food = spawnFood(state.snake1, state.snake2);
-  } else {
-    state.snake2.unshift(head2);
-    state.snake2.pop();
-  }
-
-  broadcastState(roomId);
+  broadcastRoom(room);
 }
 
-function broadcastState(roomId) {
-  const room = rooms.get(roomId);
-  if (!room) return;
-  const payload = JSON.stringify({ type: 'state', ...room.gameState });
-  room.players.forEach(p => {
-    if (p.readyState === WebSocket.OPEN) p.send(payload);
+function broadcastRoom(room) {
+  const payload = JSON.stringify({
+    type: 'state',
+    ...room.state,
+    names: room.names,
+    speed: room.settings.speed,
+    walls: room.settings.walls,
+  });
+  room.players.forEach((ws) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(payload);
   });
 }
 
-function startGame(roomId) {
-  const room = rooms.get(roomId);
-  if (room && !room.gameState.tickInterval) {
-    room.gameState.tickInterval = setInterval(() => gameTick(roomId), TICK_RATE);
+function stopRoomLoop(room) {
+  if (room.interval) {
+    clearInterval(room.interval);
+    room.interval = null;
   }
+}
+
+function startRoomLoop(room) {
+  stopRoomLoop(room);
+  room.interval = setInterval(() => tickRoom(room), room.settings.speed);
+}
+
+function sendJson(ws, obj) {
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
 }
 
 wss.on('connection', (ws) => {
   ws.on('message', (msg) => {
     let data;
-    try { data = JSON.parse(msg); } catch { return; }
+    try {
+      data = JSON.parse(msg);
+    } catch {
+      return;
+    }
 
     if (data.type === 'create') {
-      const roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
-      const state = createGameState();
-      state.food = spawnFood(state.snake1, state.snake2);
-      const room = { players: [ws], gameState: state };
+      const roomId = generateRoomId();
+      const settings = {
+        speed: Number(data.speed) || 120,
+        walls: data.walls !== false,
+      };
+      const room = {
+        id: roomId,
+        players: [ws],
+        names: [String(data.name || 'Игрок 1').slice(0, 16), 'Игрок 2'],
+        settings,
+        state: createRoomState(settings),
+        interval: null,
+      };
       rooms.set(roomId, room);
-      ws.send(JSON.stringify({ type: 'created', roomId }));
+      ws._roomId = roomId;
+      ws._playerIndex = 0;
+      sendJson(ws, { type: 'created', roomId });
     } else if (data.type === 'join') {
-      const roomId = data.roomId;
+      const roomId = String(data.roomId || '').trim().toUpperCase();
       const room = rooms.get(roomId);
-      if (room && room.players.length === 1) {
-        room.players.push(ws);
-        ws.send(JSON.stringify({ type: 'joined', roomId }));
-        broadcastState(roomId);
-        startGame(roomId);
-      } else {
-        ws.send(JSON.stringify({ type: 'error', message: 'Комната не найдена или уже заполнена' }));
+      if (!room) {
+        sendJson(ws, { type: 'error', message: 'Комната не найдена' });
+        return;
       }
-    } else if (data.type === 'input') {
-      for (const [, r] of rooms.entries()) {
-        const idx = r.players.indexOf(ws);
-        if (idx !== -1) {
-          if (r.gameState.gameOver) break;
-          const dir = data.dir;
-          if (!dir || (dir.x === 0 && dir.y === 0)) break;
+      if (room.players.length >= 2) {
+        sendJson(ws, { type: 'error', message: 'Комната уже заполнена' });
+        return;
+      }
+      room.players.push(ws);
+      room.names[1] = String(data.name || 'Игрок 2').slice(0, 16);
+      ws._roomId = roomId;
+      ws._playerIndex = 1;
 
-          if (idx === 0) {
-            const cur = r.gameState.dir1;
-            if (!(cur.x === -dir.x && cur.y === -dir.y)) r.gameState.dir1 = dir;
-          } else if (idx === 1) {
-            const cur = r.gameState.dir2;
-            if (!(cur.x === -dir.x && cur.y === -dir.y)) r.gameState.dir2 = dir;
-          }
-          break;
-        }
-      }
+      sendJson(ws, { type: 'joined', roomId, playerIndex: 1 });
+      sendJson(room.players[0], { type: 'opponentJoined', roomId });
+
+      broadcastRoom(room);
+      startRoomLoop(room);
+    } else if (data.type === 'input') {
+      const room = rooms.get(ws._roomId);
+      if (!room || room.state.gameOver || room.state.paused) return;
+      const key = ws._playerIndex === 0 ? 'p1' : 'p2';
+      const snake = room.state[key];
+      if (!snake || !snake.alive || !data.dir) return;
+      const d = data.dir;
+      if (Math.abs(d.x) + Math.abs(d.y) !== 1) return;
+      // запрет разворота на 180
+      if (snake.dir.x === -d.x && snake.dir.y === -d.y) return;
+      snake.nextDir = { x: d.x, y: d.y };
+    } else if (data.type === 'pause') {
+      const room = rooms.get(ws._roomId);
+      if (!room || room.state.gameOver) return;
+      room.state.paused = !room.state.paused;
+      broadcastRoom(room);
+    } else if (data.type === 'restart') {
+      const room = rooms.get(ws._roomId);
+      if (!room) return;
+      room.state = createRoomState(room.settings);
+      broadcastRoom(room);
+      startRoomLoop(room);
     }
   });
 
   ws.on('close', () => {
-    for (const [id, room] of rooms.entries()) {
-      room.players = room.players.filter(p => p !== ws);
-      if (room.players.length === 0) {
-        if (room.gameState.tickInterval) clearInterval(room.gameState.tickInterval);
-        rooms.delete(id);
-      }
+    const roomId = ws._roomId;
+    if (!roomId) return;
+    const room = rooms.get(roomId);
+    if (!room) return;
+
+    room.players = room.players.filter(p => p !== ws);
+    if (room.players.length === 0) {
+      stopRoomLoop(room);
+      rooms.delete(roomId);
+    } else {
+      stopRoomLoop(room);
+      room.state.gameOver = true;
+      sendJson(room.players[0], { type: 'opponentLeft' });
     }
   });
 });
